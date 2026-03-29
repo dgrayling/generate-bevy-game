@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -e
+
+if [ -z "$1" ]; then
+  echo "Usage: new-bevy-game <project-name>"
+  exit 1
+fi
+
+NAME="$1"
+
+cargo new "$NAME"
+cd "$NAME"
+
+# Add dependencies
+cargo add bevy -F dynamic_linking
+cargo add log --features max_level_debug,release_max_level_warn
+
+# Append profile and wasm optimizations to Cargo.toml
+cat >> Cargo.toml << 'EOF'
+
+# Enable a small amount of optimization in the dev profile.
+[profile.dev]
+opt-level = 1
+
+# Enable a large amount of optimization in the dev profile for dependencies.
+[profile.dev.package."*"]
+opt-level = 3
+
+# Enable more optimization in the release profile at the cost of compile time.
+[profile.release]
+codegen-units = 1
+lto = "thin"
+
+# Optimize for size in the wasm-release profile to reduce load times and bandwidth usage on web.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+strip = "debuginfo"
+EOF
+
+# Nightly toolchain
+cat > rust-toolchain.toml << 'EOF'
+[toolchain]
+channel = "nightly"
+EOF
+
+# Cranelift codegen for faster dev builds
+mkdir -p .cargo
+cat > .cargo/config.toml << 'EOF'
+[unstable]
+codegen-backend = true
+
+[profile.dev]
+codegen-backend = "cranelift"
+
+[profile.dev.package."*"]
+codegen-backend = "llvm"
+EOF
+
+echo "Created Bevy project '$NAME' with all recommended setup applied."
